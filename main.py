@@ -77,21 +77,22 @@ def on_batch(state, batch):
                 "max_slippage_bps": SLIPPAGE_BPS,
             })
 
-    # deploy: open fresh positions in ascending symbol order up to the cap
+    # deploy: open fresh positions in ascending symbol order up to the cap.
+    # count the holdings plus the buys this reply already decided, so the
+    # position cap is never exceeded.
     universe = [s["symbol"] for s in state.hello["symbols"]]
+    decided = set()
     for sym in universe:
-        if sym in held or sym in _last_buy and sym in _closes and _closes[sym]:
-            # already held or already decided to keep -> skip re-entry
-            if sym in held:
-                continue
+        if sym in held:
+            continue
         if len(orders) >= state.hello["caps"]["max_orders_per_bar"]:
+            break
+        if len(held) + len(decided) >= MAX_OPEN:
             break
         slist = _closes.get(sym, [])
         if len(slist) < SLOW_N + WARM_BARS:
             continue
         if _ema(slist, FAST_N) <= _ema(slist, SLOW_N):
-            continue
-        if sym in held:
             continue
         notional = int(state.equity * SLICE // 100)
         room = state.weight_room(sym)
@@ -105,6 +106,7 @@ def on_batch(state, batch):
             "notional_quote_units": str(notional),
             "max_slippage_bps": SLIPPAGE_BPS,
         })
+        decided.add(sym)
         _last_buy[sym] = notional
 
     return orders
