@@ -70,12 +70,15 @@ def on_batch(state, batch):
         if len(slist) < SLOW_N:
             continue
         if _ema(slist, FAST_N) < _ema(slist, SLOW_N):
-            orders.append({
-                "side": "sell",
-                "symbol": sym,
-                "notional_quote_units": "0",  # liquidate the whole position
-                "max_slippage_bps": SLIPPAGE_BPS,
-            })
+            pos = state.positions.get(sym)
+            qty = pos.qty if pos is not None else 0
+            if qty:
+                orders.append({
+                    "side": "sell",
+                    "symbol": sym,
+                    "qty": str(qty),  # asset units at qty_scale: the whole holding
+                    "max_slippage_bps": SLIPPAGE_BPS,
+                })
 
     # deploy: open fresh positions in ascending symbol order up to the cap.
     # count the holdings plus the buys this reply already decided, so the
